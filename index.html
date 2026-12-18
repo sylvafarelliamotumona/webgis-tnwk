@@ -42,7 +42,7 @@
 
     #map { flex: 1; width: 100%; }
 
-    /* Panel / Modal Unduh Data */
+    /* Modal Unduh Data */
     .modal-overlay {
       display: none;
       position: fixed;
@@ -114,6 +114,7 @@
       line-height: 1.4;
     }
 
+    /* Legenda */
     .legend {
       background: rgba(255, 255, 255, 0.95);
       padding: 12px 14px;
@@ -150,9 +151,61 @@
       border-top: 3px dashed #e63946;
       flex-shrink: 0;
     }
-    .leaflet-popup-content table { border-collapse: collapse; font-size: 0.82rem; }
-    .leaflet-popup-content td { padding: 3px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
-    .leaflet-popup-content td:first-child { font-weight: 600; color: #1b4332; white-space: nowrap; }
+
+    /* Popup Rapi & Ramah Awam */
+    .leaflet-popup-content {
+      margin: 12px 14px;
+      min-width: 230px;
+      max-width: 280px;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    .popup-wrap {
+      max-height: 280px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;
+    }
+    .popup-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #1b4332;
+      border-bottom: 2px solid #52b788;
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .popup-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    .popup-table td {
+      padding: 4px 0;
+      border-bottom: 1px solid #f0f0f0;
+      vertical-align: top;
+      word-break: break-word;
+    }
+    .popup-table td:first-child {
+      font-weight: 600;
+      color: #2d6a4f;
+      width: 44%;
+      padding-right: 8px;
+    }
+    .popup-meta {
+      margin-top: 10px;
+      padding: 8px 10px;
+      background: #f4f7f5;
+      border-left: 3px solid #1b4332;
+      border-radius: 4px;
+      font-size: 0.74rem;
+      line-height: 1.45;
+      color: #444;
+    }
+    .popup-meta-title {
+      font-weight: 700;
+      color: #1b4332;
+      margin-bottom: 3px;
+      font-size: 0.76rem;
+    }
   </style>
 </head>
 <body>
@@ -242,7 +295,7 @@
       attribution: 'Tiles &copy; Esri'
     });
 
-    // 3. Fungsi warna Tutupan Lahan (sesuai kolom 'remark')
+    // 3. Fungsi warna Tutupan Lahan
     function getTutupanColor(remark) {
       if (!remark) return '#adb5bd';
       const val = remark.toString().toLowerCase();
@@ -253,21 +306,95 @@
       return '#adb5bd';
     }
 
-    // 4. Fungsi pembentuk popup otomatis
-    function makePopupContent(title, props) {
+    // 4. Kamus label ramah awam & daftar kode teknis yang disembunyikan
+    const labelMap = {
+      namobj: 'Nama Lokasi',
+      remark: 'Kategori / Keterangan',
+      wadmkd: 'Desa / Kelurahan',
+      wadmkc: 'Kecamatan',
+      wadmkk: 'Kabupaten / Kota',
+      wadmpr: 'Provinsi',
+      srs_id: 'Referensi Geografis',
+      tipadm: 'Tipe Administrasi',
+      luaswh: 'Luas Wilayah (ha)',
+      luas: 'Luas'
+    };
+
+    const hiddenKeys = new Set([
+      'objectid', 'fid', 'id', 'fcode', 'lcode', 'metadata',
+      'kdcpum', 'kdpkab', 'kdppum', 'kdebps', 'kdbbps',
+      'kdepum', 'kdpbps', 'kdcbpp', 'wiadkc', 'wiadkk',
+      'wiadpr', 'wiadkd', 'uupp', 'shape_leng', 'shape_area',
+      'st_area', 'st_length'
+    ]);
+
+    // Metadata ringkas & atribusi sumber per layer (silakan sesuaikan teks Sumber jika perlu)
+    const layerMeta = {
+      batas: {
+        deskripsi: 'Batas kawasan konservasi Taman Nasional Way Kambas.',
+        sistem: 'EPSG:4326 (WGS84) / SRGI 2013',
+        sumber: 'Data batas wilayah (referensi metadata: TASWIL1000020230928)'
+      },
+      tutupan: {
+        deskripsi: 'Klasifikasi penutup/penggunaan lahan di sekitar kawasan TNWK.',
+        sistem: 'EPSG:4326 (WGS84)',
+        sumber: 'Olahan data spasial tutupan lahan TNWK'
+      },
+      desa: {
+        deskripsi: 'Wilayah administrasi desa penyangga di sekitar TNWK.',
+        sistem: 'EPSG:4326 (WGS84)',
+        sumber: 'Olahan data spasial batas desa penyangga'
+      }
+    };
+
+    // 5. Pembentuk Popup yang mudah dibaca orang awam + Metadata Ringkas
+    function makePopupContent(title, props, metaKey) {
       let rows = '';
-      for (const [key, value] of Object.entries(props)) {
-        if (value !== null && value !== '') {
-          rows += `<tr><td>${key}</td><td>${value}</td></tr>`;
+      if (props) {
+        for (const [rawKey, value] of Object.entries(props)) {
+          const key = rawKey.toLowerCase();
+          if (hiddenKeys.has(key)) continue;
+          if (value === null || value === '' || value === undefined) continue;
+
+          // Ubah nama kolom menjadi label yang dimengerti umum
+          let label = labelMap[key];
+          if (!label) {
+            label = rawKey
+              .replace(/_/g, ' ')
+              .replace(/\b\w/g, c => c.toUpperCase());
+          }
+
+          let displayVal = value;
+          if (typeof value === 'number' && !Number.isInteger(value)) {
+            displayVal = value.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+          }
+
+          rows += `<tr><td>${label}</td><td>${displayVal}</td></tr>`;
         }
       }
-      return `<div style="max-height:200px; overflow-y:auto;">
-        <div style="font-weight:700; margin-bottom:4px; color:#1b4332;">${title}</div>
-        <table>${rows || '<tr><td>Tidak ada atribut</td></tr>'}</table>
-      </div>`;
+
+      const meta = layerMeta[metaKey];
+      const metaHtml = meta ? `
+        <div class="popup-meta">
+          <div class="popup-meta-title">Metadata Ringkas &amp; Sumber Data</div>
+          <div><b>Deskripsi:</b> ${meta.deskripsi}</div>
+          <div><b>Koordinat:</b> ${meta.sistem}</div>
+          <div><b>Sumber:</b> ${meta.sumber}</div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="popup-wrap">
+          <div class="popup-title">${title}</div>
+          <table class="popup-table">
+            ${rows || '<tr><td colspan="2">Informasi detail tidak tersedia.</td></tr>'}
+          </table>
+          ${metaHtml}
+        </div>
+      `;
     }
 
-    // 5. Layer Group
+    // 6. Layer Group
     const layerDesa = L.layerGroup().addTo(map);
     const layerTutupan = L.layerGroup().addTo(map);
     const layerBatas = L.layerGroup().addTo(map);
@@ -276,7 +403,7 @@
     map.createPane('paneTutupan').style.zIndex = 402;
     map.createPane('paneBatas').style.zIndex = 403;
 
-    // 6. Load Desa Penyangga
+    // 7. Load Desa Penyangga
     fetch('desa_penyangga.json')
       .then(res => res.json())
       .then(data => {
@@ -289,13 +416,13 @@
             fillOpacity: 0.25
           },
           onEachFeature: (feature, layer) => {
-            layer.bindPopup(makePopupContent('Desa Penyangga', feature.properties));
+            layer.bindPopup(makePopupContent('Desa Penyangga', feature.properties, 'desa'));
           }
         }).addTo(layerDesa);
       })
       .catch(err => console.error('Gagal memuat desa_penyangga.json:', err));
 
-    // 7. Load Tutupan Lahan
+    // 8. Load Tutupan Lahan
     fetch('tutupan_lahan.json')
       .then(res => res.json())
       .then(data => {
@@ -308,7 +435,7 @@
             fillOpacity: 0.82
           }),
           onEachFeature: (feature, layer) => {
-            layer.bindPopup(makePopupContent('Tutupan Lahan', feature.properties));
+            layer.bindPopup(makePopupContent('Tutupan Lahan', feature.properties, 'tutupan'));
             layer.on({
               mouseover: (e) => {
                 e.target.setStyle({ weight: 2, color: '#000' });
@@ -322,7 +449,7 @@
       })
       .catch(err => console.error('Gagal memuat tutupan_lahan.json:', err));
 
-    // 8. Load Batas Kawasan
+    // 9. Load Batas Kawasan
     fetch('batas_kawasan.json')
       .then(res => res.json())
       .then(data => {
@@ -336,7 +463,7 @@
             fillOpacity: 0.08
           },
           onEachFeature: (feature, layer) => {
-            layer.bindPopup(makePopupContent('Batas Kawasan TNWK', feature.properties));
+            layer.bindPopup(makePopupContent('Batas Kawasan TNWK', feature.properties, 'batas'));
           }
         }).addTo(layerBatas);
 
@@ -344,7 +471,7 @@
       })
       .catch(err => console.error('Gagal memuat batas_kawasan.json:', err));
 
-    // 9. Kontrol Layer
+    // 10. Kontrol Layer
     const baseMaps = {
       'OpenStreetMap': osm,
       'Citra Satelit (Esri)': satellite
@@ -356,7 +483,7 @@
     };
     L.control.layers(baseMaps, overlayMaps, { collapsed: false }).addTo(map);
 
-    // 10. Legenda
+    // 11. Legenda
     const legend = L.control({ position: 'bottomright' });
     legend.onAdd = function () {
       const div = L.DomUtil.create('div', 'legend');
