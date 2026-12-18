@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGIS Taman Nasional Way Kambas (TNWK)</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+
+    header {
+      background: #1b4332;
+      color: #ffffff;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+      z-index: 1000;
+    }
+    header h1 { font-size: 1.15rem; font-weight: 600; }
+    header span { font-size: 0.85rem; color: #b7e4c7; }
+
+    #map { flex: 1; width: 100%; }
+
+    .legend {
+      background: rgba(255, 255, 255, 0.95);
+      padding: 12px 14px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      line-height: 1.6;
+      font-size: 0.85rem;
+      color: #222;
+      max-width: 240px;
+    }
+    .legend h4 {
+      margin-bottom: 6px;
+      font-size: 0.9rem;
+      color: #1b4332;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 4px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 3px 0;
+    }
+    .legend-color {
+      width: 16px;
+      height: 14px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      border: 1px solid rgba(0,0,0,0.2);
+    }
+    .legend-line {
+      width: 16px;
+      height: 0;
+      border-top: 3px dashed #e63946;
+      flex-shrink: 0;
+    }
+    .leaflet-popup-content table { border-collapse: collapse; font-size: 0.82rem; }
+    .leaflet-popup-content td { padding: 3px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+    .leaflet-popup-content td:first-child { font-weight: 600; color: #1b4332; white-space: nowrap; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>WebGIS Taman Nasional Way Kambas (TNWK)</h1>
+      <span>Visualisasi Batas Kawasan, Tutupan Lahan &amp; Desa Penyangga</span>
+    </div>
+  </header>
+
+  <div id="map"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    // 1. Inisialisasi Peta (titik tengah awal di sekitar TNWK)
+    const map = L.map('map').setView([-4.85, 105.78], 10);
+
+    // 2. Basemap
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri'
+    });
+
+    // 3. Fungsi warna Tutupan Lahan (sesuai SLD GeoServer kolom 'remark')
+    function getTutupanColor(remark) {
+      if (!remark) return '#adb5bd';
+      const val = remark.toString().toLowerCase();
+      if (val === 'hutan rimba') return '#1b4332';
+      if (val === 'semak belukar') return '#74c69d';
+      if (val === 'sawah') return '#f9c74f';
+      if (val.startsWith('permukiman')) return '#e76f51';
+      return '#adb5bd';
+    }
+
+    // 4. Fungsi pembentuk popup otomatis dari atribut fitur
+    function makePopupContent(title, props) {
+      let rows = '';
+      for (const [key, value] of Object.entries(props)) {
+        if (value !== null && value !== '') {
+          rows += `<tr><td>${key}</td><td>${value}</td></tr>`;
+        }
+      }
+      return `<div style="max-height:200px; overflow-y:auto;">
+        <div style="font-weight:700; margin-bottom:4px; color:#1b4332;">${title}</div>
+        <table>${rows || '<tr><td>Tidak ada atribut</td></tr>'}</table>
+      </div>`;
+    }
+
+    // 5. Layer Group kosong untuk kontrol toggle
+    const layerDesa = L.layerGroup().addTo(map);
+    const layerTutupan = L.layerGroup().addTo(map);
+    const layerBatas = L.layerGroup().addTo(map);
+
+    // Urutan z-index agar Batas Kawasan selalu di paling atas
+    map.createPane('paneDesa').style.zIndex = 401;
+    map.createPane('paneTutupan').style.zIndex = 402;
+    map.createPane('paneBatas').style.zIndex = 403;
+
+    // 6. Load GeoJSON: Desa Penyangga
+    fetch('data/desa_penyangga.geojson')
+      .then(res => res.json())
+      .then(data => {
+        L.geoJSON(data, {
+          pane: 'paneDesa',
+          style: {
+            color: '#6c757d',
+            weight: 0.8,
+            fillColor: '#f4a261',
+            fillOpacity: 0.25
+          },
+          onEachFeature: (feature, layer) => {
+            layer.bindPopup(makePopupContent('Desa Penyangga', feature.properties));
+          }
+        }).addTo(layerDesa);
+      })
+      .catch(err => console.error('Gagal memuat desa_penyangga.geojson:', err));
+
+    // 7. Load GeoJSON: Tutupan Lahan
+    fetch('data/tutupan_lahan.geojson')
+      .then(res => res.json())
+      .then(data => {
+        L.geoJSON(data, {
+          pane: 'paneTutupan',
+          style: (feature) => ({
+            color: '#ffffff',
+            weight: 0.3,
+            fillColor: getTutupanColor(feature.properties.remark),
+            fillOpacity: 0.82
+          }),
+          onEachFeature: (feature, layer) => {
+            layer.bindPopup(makePopupContent('Tutupan Lahan', feature.properties));
+            layer.on({
+              mouseover: (e) => {
+                e.target.setStyle({ weight: 2, color: '#000' });
+              },
+              mouseout: (e) => {
+                e.target.setStyle({ weight: 0.3, color: '#ffffff' });
+              }
+            });
+          }
+        }).addTo(layerTutupan);
+      })
+      .catch(err => console.error('Gagal memuat tutupan_lahan.geojson:', err));
+
+    // 8. Load GeoJSON: Batas Kawasan (auto-zoom ke batas TNWK)
+    fetch('data/batas_kawasan.geojson')
+      .then(res => res.json())
+      .then(data => {
+        const batasLayer = L.geoJSON(data, {
+          pane: 'paneBatas',
+          style: {
+            color: '#e63946',
+            weight: 2.5,
+            dashArray: '8, 4',
+            fillColor: '#e63946',
+            fillOpacity: 0.08
+          },
+          onEachFeature: (feature, layer) => {
+            layer.bindPopup(makePopupContent('Batas Kawasan TNWK', feature.properties));
+          }
+        }).addTo(layerBatas);
+
+        map.fitBounds(batasLayer.getBounds(), { padding: [20, 20] });
+      })
+      .catch(err => console.error('Gagal memuat batas_kawasan.geojson:', err));
+
+    // 9. Kontrol Layer
+    const baseMaps = {
+      'OpenStreetMap': osm,
+      'Citra Satelit (Esri)': satellite
+    };
+    const overlayMaps = {
+      'Batas Kawasan TNWK': layerBatas,
+      'Tutupan Lahan': layerTutupan,
+      'Desa Penyangga': layerDesa
+    };
+    L.control.layers(baseMaps, overlayMaps, { collapsed: false }).addTo(map);
+
+    // 10. Legenda
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = function () {
+      const div = L.DomUtil.create('div', 'legend');
+      div.innerHTML = `
+        <h4>Legenda</h4>
+        <div class="legend-item"><span class="legend-line"></span> Batas Kawasan TNWK</div>
+        <div class="legend-item"><span class="legend-color" style="background:#f4a261; opacity:0.5;"></span> Desa Penyangga</div>
+        <div style="margin-top:6px; font-weight:600; font-size:0.8rem; color:#444;">Tutupan Lahan</div>
+        <div class="legend-item"><span class="legend-color" style="background:#1b4332;"></span> Hutan Rimba</div>
+        <div class="legend-item"><span class="legend-color" style="background:#74c69d;"></span> Semak Belukar</div>
+        <div class="legend-item"><span class="legend-color" style="background:#f9c74f;"></span> Sawah</div>
+        <div class="legend-item"><span class="legend-color" style="background:#e76f51;"></span> Permukiman &amp; Tempat Kegiatan</div>
+        <div class="legend-item"><span class="legend-color" style="background:#adb5bd;"></span> Lainnya</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+  </script>
+</body>
+</html>
