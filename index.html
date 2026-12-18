@@ -193,3 +193,187 @@
           </div>
           <div class="download-actions">
             <a class="dl-btn dl-geojson" href="data/tutupan_lahan.json" download="tutupan_lahan.geojson">GeoJSON</a>
+            <a class="dl-btn dl-shp" href="data/tutupan_lahan.zip" download="tutupan_lahan_shp.zip">SHP (.zip)</a>
+          </div>
+        </div>
+
+        <div class="download-row">
+          <div>
+            <div class="download-title">Desa Penyangga</div>
+            <div class="download-sub">CRS: EPSG:4326</div>
+          </div>
+          <div class="download-actions">
+            <a class="dl-btn dl-geojson" href="data/desa_penyangga.json" download="desa_penyangga.geojson">GeoJSON</a>
+            <a class="dl-btn dl-shp" href="data/desa_penyangga.zip" download="desa_penyangga_shp.zip">SHP (.zip)</a>
+          </div>
+        </div>
+      </div>
+      <p class="modal-note">
+        Catatan: File Shapefile dikemas dalam format <b>.zip</b> (berisi .shp, .shx, .dbf, .prj). Ekstrak terlebih dahulu sebelum dibuka di QGIS/ArcGIS.
+      </p>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    // 0. Kontrol Modal Unduh Data
+    const downloadModal = document.getElementById('downloadModal');
+    document.getElementById('openDownload').addEventListener('click', () => {
+      downloadModal.classList.add('active');
+    });
+    document.getElementById('closeDownload').addEventListener('click', () => {
+      downloadModal.classList.remove('active');
+    });
+    downloadModal.addEventListener('click', (e) => {
+      if (e.target === downloadModal) downloadModal.classList.remove('active');
+    });
+
+    // 1. Inisialisasi Peta
+    const map = L.map('map').setView([-4.85, 105.78], 10);
+
+    // 2. Basemap
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri'
+    });
+
+    // 3. Fungsi warna Tutupan Lahan (sesuai kolom 'remark')
+    function getTutupanColor(remark) {
+      if (!remark) return '#adb5bd';
+      const val = remark.toString().toLowerCase();
+      if (val === 'hutan rimba') return '#1b4332';
+      if (val === 'semak belukar') return '#74c69d';
+      if (val === 'sawah') return '#f9c74f';
+      if (val.startsWith('permukiman')) return '#e76f51';
+      return '#adb5bd';
+    }
+
+    // 4. Fungsi pembentuk popup otomatis
+    function makePopupContent(title, props) {
+      let rows = '';
+      for (const [key, value] of Object.entries(props)) {
+        if (value !== null && value !== '') {
+          rows += `<tr><td>${key}</td><td>${value}</td></tr>`;
+        }
+      }
+      return `<div style="max-height:200px; overflow-y:auto;">
+        <div style="font-weight:700; margin-bottom:4px; color:#1b4332;">${title}</div>
+        <table>${rows || '<tr><td>Tidak ada atribut</td></tr>'}</table>
+      </div>`;
+    }
+
+    // 5. Layer Group
+    const layerDesa = L.layerGroup().addTo(map);
+    const layerTutupan = L.layerGroup().addTo(map);
+    const layerBatas = L.layerGroup().addTo(map);
+
+    map.createPane('paneDesa').style.zIndex = 401;
+    map.createPane('paneTutupan').style.zIndex = 402;
+    map.createPane('paneBatas').style.zIndex = 403;
+
+    // 6. Load Desa Penyangga
+    fetch('data/desa_penyangga.json')
+      .then(res => res.json())
+      .then(data => {
+        L.geoJSON(data, {
+          pane: 'paneDesa',
+          style: {
+            color: '#6c757d',
+            weight: 0.8,
+            fillColor: '#f4a261',
+            fillOpacity: 0.25
+          },
+          onEachFeature: (feature, layer) => {
+            layer.bindPopup(makePopupContent('Desa Penyangga', feature.properties));
+          }
+        }).addTo(layerDesa);
+      })
+      .catch(err => console.error('Gagal memuat desa_penyangga.json:', err));
+
+    // 7. Load Tutupan Lahan
+    fetch('data/tutupan_lahan.json')
+      .then(res => res.json())
+      .then(data => {
+        L.geoJSON(data, {
+          pane: 'paneTutupan',
+          style: (feature) => ({
+            color: '#ffffff',
+            weight: 0.3,
+            fillColor: getTutupanColor(feature.properties.remark),
+            fillOpacity: 0.82
+          }),
+          onEachFeature: (feature, layer) => {
+            layer.bindPopup(makePopupContent('Tutupan Lahan', feature.properties));
+            layer.on({
+              mouseover: (e) => {
+                e.target.setStyle({ weight: 2, color: '#000' });
+              },
+              mouseout: (e) => {
+                e.target.setStyle({ weight: 0.3, color: '#ffffff' });
+              }
+            });
+          }
+        }).addTo(layerTutupan);
+      })
+      .catch(err => console.error('Gagal memuat tutupan_lahan.json:', err));
+
+    // 8. Load Batas Kawasan
+    fetch('data/batas_kawasan.json')
+      .then(res => res.json())
+      .then(data => {
+        const batasLayer = L.geoJSON(data, {
+          pane: 'paneBatas',
+          style: {
+            color: '#e63946',
+            weight: 2.5,
+            dashArray: '8, 4',
+            fillColor: '#e63946',
+            fillOpacity: 0.08
+          },
+          onEachFeature: (feature, layer) => {
+            layer.bindPopup(makePopupContent('Batas Kawasan TNWK', feature.properties));
+          }
+        }).addTo(layerBatas);
+
+        map.fitBounds(batasLayer.getBounds(), { padding: [20, 20] });
+      })
+      .catch(err => console.error('Gagal memuat batas_kawasan.json:', err));
+
+    // 9. Kontrol Layer
+    const baseMaps = {
+      'OpenStreetMap': osm,
+      'Citra Satelit (Esri)': satellite
+    };
+    const overlayMaps = {
+      'Batas Kawasan TNWK': layerBatas,
+      'Tutupan Lahan': layerTutupan,
+      'Desa Penyangga': layerDesa
+    };
+    L.control.layers(baseMaps, overlayMaps, { collapsed: false }).addTo(map);
+
+    // 10. Legenda
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = function () {
+      const div = L.DomUtil.create('div', 'legend');
+      div.innerHTML = `
+        <h4>Legenda</h4>
+        <div class="legend-item"><span class="legend-line"></span> Batas Kawasan TNWK</div>
+        <div class="legend-item"><span class="legend-color" style="background:#f4a261; opacity:0.5;"></span> Desa Penyangga</div>
+        <div style="margin-top:6px; font-weight:600; font-size:0.8rem; color:#444;">Tutupan Lahan</div>
+        <div class="legend-item"><span class="legend-color" style="background:#1b4332;"></span> Hutan Rimba</div>
+        <div class="legend-item"><span class="legend-color" style="background:#74c69d;"></span> Semak Belukar</div>
+        <div class="legend-item"><span class="legend-color" style="background:#f9c74f;"></span> Sawah</div>
+        <div class="legend-item"><span class="legend-color" style="background:#e76f51;"></span> Permukiman &amp; Tempat Kegiatan</div>
+        <div class="legend-item"><span class="legend-color" style="background:#adb5bd;"></span> Lainnya</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+  </script>
+</body>
+</html>
