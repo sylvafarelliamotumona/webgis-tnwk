@@ -278,7 +278,6 @@
         <h3>Unduh Data &amp; Metadata Spasial TNWK</h3>
         <button class="btn-close" id="closeDownload" aria-label="Tutup">&times;</button>
       </div>
-      <!-- Diisi otomatis dari objek layerMeta agar tidak perlu edit dua tempat -->
       <div class="download-list" id="downloadList"></div>
       <p class="modal-note">
         Catatan: File Shapefile dikemas dalam format <b>.zip</b> (berisi .shp, .shx, .dbf, .prj). Ekstrak terlebih dahulu sebelum dibuka di QGIS/ArcGIS.
@@ -290,7 +289,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
-    // 1. Metadata Lengkap per Layer (cukup ubah di sini, otomatis terpasang di Popup & Modal!)
+    // 1. Metadata Lengkap per Layer
     const layerMeta = {
       batas: {
         namaData: 'Batas Kawasan Taman Nasional Way Kambas (TNWK)',
@@ -298,7 +297,7 @@
         tahun: '2023',
         skala: '1:10.000 (ref. TASWIL1000020230928)',
         crs: 'EPSG:4326 (WGS 84)',
-        lisensi: 'CC BY 4.0 / Data Terbuka Pemerintah (sesuaikan jika berbeda)',
+        lisensi: 'CC BY 4.0 / Data Terbuka Pemerintah',
         urlSumber: 'https://tanahair.indonesia.go.id',
         fileGeojson: 'batas_kawasan.json',
         downloadGeojson: 'batas_kawasan.geojson',
@@ -309,9 +308,9 @@
         namaData: 'Tutupan Lahan Kawasan TNWK & Sekitarnya',
         produsen: 'Olahan Data Spasial / KLHK / BIG',
         tahun: '2023',
-        skala: '1:25.000 / 1:50.000 (sesuaikan dengan data asli)',
+        skala: '1:25.000 / 1:50.000',
         crs: 'EPSG:4326 (WGS 84)',
-        lisensi: 'CC BY 4.0 / Penggunaan Akademik (sesuaikan jika berbeda)',
+        lisensi: 'CC BY 4.0 / Penggunaan Akademik',
         urlSumber: 'https://geoportal.menlhk.go.id',
         fileGeojson: 'tutupan_lahan.json',
         downloadGeojson: 'tutupan_lahan.geojson',
@@ -322,9 +321,9 @@
         namaData: 'Batas Administrasi Desa Penyangga TNWK',
         produsen: 'Badan Informasi Geospasial (BIG)',
         tahun: '2023',
-        skala: '1:10.000 / 1:50.000 (sesuaikan dengan data asli)',
+        skala: '1:10.000 / 1:50.000',
         crs: 'EPSG:4326 (WGS 84)',
-        lisensi: 'CC BY 4.0 / Data Terbuka Pemerintah (sesuaikan jika berbeda)',
+        lisensi: 'CC BY 4.0 / Data Terbuka Pemerintah',
         urlSumber: 'https://tanahair.indonesia.go.id',
         fileGeojson: 'desa_penyangga.json',
         downloadGeojson: 'desa_penyangga.geojson',
